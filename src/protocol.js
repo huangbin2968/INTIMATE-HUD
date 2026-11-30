@@ -215,19 +215,18 @@ export function parseStatusCharacters(text) {
   const sections = [];
   for (const block of extractStatusBlocks(text)) {
     const json = parseStatusBlock(block);
-    if (json && Array.isArray(json.data.characters)) {
-      for (const character of json.data.characters) {
-        if (!character || typeof character !== 'object') continue;
-        const title = String(character.name ?? character.姓名 ?? '').trim();
-        const entries = Object.entries(character)
-          .filter(([key]) => !['name', '姓名'].includes(key))
-          .map(([key, value]) => ({
-            key,
-            value,
-            depth: 0,
-          }));
-        if (title || entries.length) sections.push({ title, entries });
+    if (json) {
+      if (Array.isArray(json.data.characters)) {
+        for (const character of json.data.characters) {
+          if (!character || typeof character !== 'object') continue;
+          const title = String(character.name ?? character.姓名 ?? '').trim();
+          const entries = Object.entries(character)
+            .filter(([key]) => !['name', '姓名'].includes(key))
+            .map(([key, value]) => ({ key, value, depth: 0 }));
+          if (title || entries.length) sections.push({ title, entries });
+        }
       }
+      // 合法的普通 JSON 继续走旧 JSON 通道，避免被误判成键值行。
       continue;
     }
     sections.push(...parseCharacterSections(block));
