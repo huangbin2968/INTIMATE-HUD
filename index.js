@@ -18,9 +18,7 @@ import { mountSettings } from './src/settings.js';
 const MODULE = 'dynamic-status-bar';
 const DEFAULTS = Object.freeze({
   enabled: true,
-  animation: true,
   showTip: true,
-  theme: 'auto',
 });
 
 let settings = null;
