@@ -111,7 +111,7 @@ async function rebuildInlineStatuses() {
     });
   }
 
-  renderInlineStatuses(snapshots);
+  renderInlineStatuses(snapshots, undefined, { showTip: settings?.showTip !== false });
 }
 
 async function refresh() {
