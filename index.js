@@ -5,23 +5,15 @@
  *   聊天里最新的状态块  ─┐
  *   或 MVU / 酒馆助手变量 ─┴→ 条目 → 状态模型 → 悬浮 HUD
  */
+import { entriesToState, entriesFromData, extractTitle } from './src/model.js';
+import { parseStatus } from './src/protocol.js';
+import { parsedToCharacterStates, mergeCharacterStates } from './src/character-model.js';
+import { renderInlineStatuses, clearInlineStatuses } from './src/inline.js';
 import {
-  entriesToState,
-  entriesFromData,
-  extractTitle,
-  mergeState,
-  diffState,
-  hasContent,
-  emptyState,
-} from './src/model.js';
-import {
-  findLatestStatus,
-  toEntries,
   readVariablesFor,
   lastAssistantIndex,
 } from './src/adapter.js';
 import { StateStore } from './src/store.js';
-import { createHud } from './src/hud.js';
 import { mountSettings } from './src/settings.js';
 
 const MODULE = 'dynamic-status-bar';
@@ -72,60 +64,61 @@ function scheduleRefresh(delay = 60) {
   }, delay);
 }
 
-async function readStatusData() {
+async function rebuildInlineStatuses() {
   const context = contextOf();
-  if (!context) return null;
+  if (!context) return;
   const chat = Array.isArray(context.chat) ? context.chat : [];
+  const snapshots = [];
+  let accumulated = [];
 
-  const found = findLatestStatus(chat);
-  if (found) {
-    const normalized = toEntries(found.parsed);
-    if (!normalized) return null;
-    return entriesToState(normalized.entries, {
-      title: normalized.title,
-      source: found.parsed.source === 'block' ? 'block' : 'tail',
-      messageIndex: found.index,
-      at: Date.now(),
+  for (let index = 0; index < chat.length; index += 1) {
+    const message = chat[index];
+    if (!message || message.is_user) continue;
+
+    let incoming = [];
+    const parsed = parseStatus(message.mes ?? '');
+    if (parsed) {
+      incoming = parsedToCharacterStates(parsed, {
+        source: parsed.source === 'block' ? 'block' : 'tail',
+        messageIndex: index,
+        at: Date.now(),
+      });
+    } else if (index === lastAssistantIndex(chat)) {
+      // 兼容 MVU / 酒馆助手：变量通道仅作为当前最新楼层的回退来源。
+      const variables = await readVariablesFor(index);
+      if (variables) {
+        const entries = entriesFromData(variables);
+        const state = entriesToState(entries, {
+          title: extractTitle(entries),
+          source: 'vars',
+          messageIndex: index,
+          at: Date.now(),
+        });
+        if (state.title || state.rows.length || state.stats.length || state.chips.length || state.tip) {
+          incoming = [state];
+        }
+      }
+    }
+
+    if (!incoming.length) continue;
+    accumulated = mergeCharacterStates(accumulated, incoming);
+    snapshots.push({
+      messageIndex: index,
+      characters: accumulated.map((state) => ({
+        ...state,
+        chips: state.chips.map((item) => ({ ...item })),
+        stats: state.stats.map((item) => ({ ...item })),
+        rows: state.rows.map((item) => ({ ...item })),
+        tip: state.tip ? { ...state.tip } : null,
+      })),
     });
   }
 
-  const index = lastAssistantIndex(chat);
-  if (index < 0) return null;
-  const variables = await readVariablesFor(index);
-  if (!variables) return null;
-
-  const entries = entriesFromData(variables);
-  return entriesToState(entries, {
-    title: extractTitle(entries),
-    source: 'vars',
-    messageIndex: index,
-    at: Date.now(),
-  });
+  renderInlineStatuses(snapshots);
 }
 
 async function refresh() {
-  if (!hud) return;
-  const next = await readStatusData();
-  const previous = store?.state ?? null;
-
-  if (next && hasContent(next)) {
-    let merged = next;
-    const sameChatLater = previous
-      && Number.isFinite(previous.meta?.messageIndex)
-      && previous.meta.messageIndex >= 0
-      && next.meta.messageIndex >= previous.meta.messageIndex;
-    if (sameChatLater) merged = mergeState(previous, next);
-    store?.save(merged);
-    hud.update(merged, diffState(previous, merged));
-    return;
-  }
-
-  if (previous && hasContent(previous)) {
-    hud.update(previous, []);
-    return;
-  }
-
-  hud.update(emptyState(), []);
+  await rebuildInlineStatuses();
 }
 
 function mount() {
@@ -133,23 +126,12 @@ function mount() {
     unmount();
     return;
   }
-  if (!hud) {
-    hud = createHud({
-      animation: settings.animation !== false,
-      showTip: settings.showTip !== false,
-    });
-  }
-  if (!hud) return;
-  hud.setTheme(settings.theme || 'auto');
-
   if (!store) store = new StateStore(contextOf);
-  store.load();
   refresh().catch((error) => console.warn('[动态状态栏] 首次刷新失败', error));
 }
 
 function unmount() {
-  hud?.destroy();
-  hud = null;
+  clearInlineStatuses();
 }
 
 function applySettings() {
@@ -229,7 +211,8 @@ function bootstrap() {
 
   globalThis.__dsb = {
     refresh: () => scheduleRefresh(0),
-    hud: () => hud,
+    hud: () => null,
+    refreshInline: () => refresh(),
     store: () => store,
     settings: getSettings,
   };
