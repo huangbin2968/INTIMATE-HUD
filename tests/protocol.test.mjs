@@ -8,6 +8,7 @@ import {
   parseStatus,
   parseKeyValueTail,
   coerceScalar,
+  parseStatusCharacters,
 } from '../src/protocol.js';
 
 test('提取所有 <status> 块', () => {
@@ -86,6 +87,29 @@ test('比例与百分比转数值', () => {
   assert.deepEqual(coerceScalar('62%'), { value: 62, max: 100 });
   assert.equal(coerceScalar('78'), 78);
   assert.equal(coerceScalar('小雨'), '小雨');
+});
+
+test('一个状态块支持多个角色独立分段', () => {
+  const text = [
+    '<status>',
+    '姓名：伊莉雅·月影｜祭司助理',
+    '|想法：希望他平安回来',
+    '|当前形象：黑金长裙，神情温柔',
+    '||饰品：月牙吊坠',
+    '姓名：黄霜焰｜冒险者',
+    '|想法：必须尽快完成委托',
+    '|当前形象：旅行装束，略显疲惫',
+    '</status>',
+  ].join('\n');
+
+  const sections = parseStatusCharacters(text);
+  assert.equal(sections.length, 2);
+  assert.equal(sections[0].title, '伊莉雅·月影');
+  assert.equal(sections[0].entries.length, 3);
+  assert.equal(sections[1].title, '黄霜焰');
+  const parsed = parseStatus(text);
+  assert.equal(parsed.kind, 'characters');
+  assert.equal(parsed.characters.length, 2);
 });
 
 test('没有状态数据时返回 null', () => {

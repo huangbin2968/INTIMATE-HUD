@@ -20,6 +20,7 @@ const TEXT_METRICS = new Set(['等级', '经验', '经验值', '称号']);
 export function emptyState() {
   return {
     title: '',
+    identityKey: '',
     chips: [],
     stats: [],
     rows: [],
@@ -101,11 +102,13 @@ export function entriesToState(entries, meta = {}) {
     at: meta.at ?? 0,
   };
   state.title = String(meta.title ?? '').trim();
+  const identity = (entries ?? []).find((entry) => /^(档案ID|角色ID|character_id)$/i.test(String(entry?.key ?? '').trim()));
+  state.identityKey = identity ? valueToText(identity.value) : '';
 
   for (const raw of entries ?? []) {
     if (!raw || raw.key === undefined) continue;
     const key = String(raw.key).trim();
-    if (!key) continue;
+    if (!key || /^(档案ID|角色ID|character_id)$/i.test(key)) continue;
     const depth = Number(raw.depth) || 0;
 
     if (matchField(ENV_FIELDS, key) || CHIP_RE.test(key)) {
@@ -193,6 +196,7 @@ export function mergeState(previous, next) {
 
   return {
     title: next.title || previous.title,
+    identityKey: next.identityKey || previous.identityKey || '',
     chips: mergeList(previous.chips, next.chips),
     stats: mergeList(previous.stats, next.stats),
     rows: mergeList(previous.rows, next.rows),
@@ -246,6 +250,7 @@ export function fingerprint(state) {
   if (!state) return '';
   return JSON.stringify({
     title: state.title,
+    identityKey: state.identityKey || '',
     chips: state.chips,
     stats: state.stats,
     rows: state.rows,
