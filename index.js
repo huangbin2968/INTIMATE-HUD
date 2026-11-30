@@ -3,7 +3,7 @@
  *
  * 数据流：
  *   聊天里最新的状态块  ─┐
- *   或 MVU / 酒馆助手变量 ─┴→ 条目 → 状态模型 → 悬浮 HUD
+ *   或 MVU / 酒馆助手变量 ─┴→ 多角色状态模型 → 聊天内联卡片
  */
 import { entriesToState, entriesFromData, extractTitle } from './src/model.js';
 import { parseStatus } from './src/protocol.js';
@@ -13,7 +13,6 @@ import {
   readVariablesFor,
   lastAssistantIndex,
 } from './src/adapter.js';
-import { StateStore } from './src/store.js';
 import { mountSettings } from './src/settings.js';
 
 const MODULE = 'dynamic-status-bar';
@@ -24,9 +23,7 @@ const DEFAULTS = Object.freeze({
   theme: 'auto',
 });
 
-let hud = null;
 let settings = null;
-let store = null;
 let refreshTimer = null;
 let settingsMounted = false;
 const bindings = [];
@@ -126,7 +123,6 @@ function mount() {
     unmount();
     return;
   }
-  if (!store) store = new StateStore(contextOf);
   refresh().catch((error) => console.warn('[动态状态栏] 首次刷新失败', error));
 }
 
@@ -148,7 +144,7 @@ async function mountSettingsPanel() {
     onChange: applySettings,
     onRefresh: () => scheduleRefresh(0),
     onClear: () => {
-      store?.clear();
+      clearInlineStatuses();
       scheduleRefresh(0);
     },
     onResetPosition: () => {
@@ -175,7 +171,6 @@ function bindEvents(eventSource, eventTypes) {
     mountSettingsPanel();
   });
   add(eventTypes.CHAT_CHANGED, () => {
-    store?.load();
     scheduleRefresh(120);
   });
 
@@ -211,9 +206,7 @@ function bootstrap() {
 
   globalThis.__dsb = {
     refresh: () => scheduleRefresh(0),
-    hud: () => null,
     refreshInline: () => refresh(),
-    store: () => store,
     settings: getSettings,
   };
   console.info('[动态状态栏] 已加载');
@@ -225,7 +218,6 @@ export function onDisable() {
 }
 
 export async function onClean() {
-  store?.clear();
   try {
     globalThis.localStorage?.removeItem('dsb:pos');
   } catch {
