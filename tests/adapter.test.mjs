@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   findLatestStatus,
   toEntries,
+  toCharacterEntries,
   lastAssistantIndex,
   detectVariableSource,
   readVariablesFor,
@@ -22,6 +23,24 @@ test('从后往前找到最近的状态块', () => {
   const normalized = toEntries(found.parsed);
   assert.equal(normalized.title, '莉丝婕');
   assert.equal(normalized.entries[0].key, '想法');
+});
+
+test('多角色状态被归一化为独立角色列表', () => {
+  const parsed = {
+    kind: 'characters',
+    characters: [
+      { title: '甲', entries: [{ key: '想法', value: '第一份', depth: 0 }] },
+      { title: '乙', entries: [{ key: '想法', value: '第二份', depth: 0 }] },
+    ],
+  };
+  const result = toCharacterEntries(parsed);
+  assert.equal(result.length, 2);
+  assert.equal(result[0].title, '甲');
+  assert.equal(result[1].entries[0].value, '第二份');
+
+  const legacy = toCharacterEntries({ kind: 'lines', title: '旧角色', entries: [] });
+  assert.equal(legacy.length, 1);
+  assert.equal(legacy[0].title, '旧角色');
 });
 
 test('最近一条 AI 消息下标', () => {
