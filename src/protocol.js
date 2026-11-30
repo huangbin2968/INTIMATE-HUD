@@ -223,7 +223,7 @@ export function parseStatusCharacters(text) {
           .filter(([key]) => !['name', '姓名'].includes(key))
           .map(([key, value]) => ({
             key,
-            value: value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''),
+            value,
             depth: 0,
           }));
         if (title || entries.length) sections.push({ title, entries });
