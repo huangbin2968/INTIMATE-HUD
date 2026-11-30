@@ -11,7 +11,7 @@ function makeText(doc, tag, className, value) {
   return element;
 }
 
-function renderCharacter(doc, state) {
+function renderCharacter(doc, state, options = {}) {
   const card = doc.createElement('article');
   card.className = `${CARD_CLASS}__character`;
 
@@ -77,7 +77,7 @@ function renderCharacter(doc, state) {
     card.appendChild(rows);
   }
 
-  if (state.tip) {
+  if (state.tip && options.showTip !== false) {
     card.appendChild(makeText(doc, 'blockquote', `${CARD_CLASS}__tip`,
       `${state.tip.key} · ${state.tip.value}`));
   }
@@ -101,7 +101,7 @@ export function clearInlineStatuses(doc = globalThis.document) {
  * snapshots: [{ messageIndex, characters: [state, ...] }]
  * 每条消息渲染其发生时点的完整角色快照。
  */
-export function renderInlineStatuses(snapshots, doc = globalThis.document) {
+export function renderInlineStatuses(snapshots, doc = globalThis.document, options = {}) {
   if (!doc) return 0;
   clearInlineStatuses(doc);
   let count = 0;
@@ -118,7 +118,7 @@ export function renderInlineStatuses(snapshots, doc = globalThis.document) {
     group.appendChild(title);
     for (const state of snapshot.characters ?? []) {
       if (!state) continue;
-      group.appendChild(renderCharacter(doc, state));
+      group.appendChild(renderCharacter(doc, state, options));
     }
     if (!group.querySelector(`.${CARD_CLASS}__character`)) continue;
 
