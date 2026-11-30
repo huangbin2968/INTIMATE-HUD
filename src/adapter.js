@@ -31,6 +31,19 @@ export function toEntries(parsed) {
   return { title: extractTitle(entries), entries };
 }
 
+/** 统一成角色列表；旧版单角色协议自动包装成长度为 1 的数组。 */
+export function toCharacterEntries(parsed) {
+  if (!parsed) return [];
+  if (parsed.kind === 'characters') {
+    return parsed.characters.map((character) => ({
+      title: character.title || '',
+      entries: Array.isArray(character.entries) ? character.entries : [],
+    }));
+  }
+  const single = toEntries(parsed);
+  return single ? [single] : [];
+}
+
 /** 最近一条 AI 消息的下标 */
 export function lastAssistantIndex(chat) {
   if (!Array.isArray(chat)) return -1;
