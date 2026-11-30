@@ -188,8 +188,8 @@ function parseCharacterSections(rawBlock) {
   const sections = [];
   let current = null;
 
-  for (const raw of String(rawBlock ?? '').split(/\\r?\\n/)) {
-    const line = raw.trim().replace(/^[-*•]\\s+/, '');
+  for (const raw of String(rawBlock ?? '').split(/\r?\n/)) {
+    const line = raw.trim().replace(/^[-*•]\s+/, '');
     if (!line) continue;
     const parsed = readEntry(line);
     if (!parsed) continue;
