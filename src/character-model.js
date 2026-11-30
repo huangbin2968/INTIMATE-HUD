@@ -34,7 +34,7 @@ export function characterSectionsFromParsed(parsed) {
 }
 
 function characterKey(state) {
-  return String(state?.title ?? '').trim().toLocaleLowerCase();
+  return String(state?.identityKey || state?.title || '').trim().toLocaleLowerCase();
 }
 
 export function parsedToCharacterStates(parsed, meta = {}) {
