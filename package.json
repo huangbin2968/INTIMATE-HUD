@@ -5,8 +5,8 @@
   "type": "module",
   "description": "SillyTavern 动态状态栏扩展：把每轮回复里的状态数据渲染成可拖动、可折叠的悬浮 HUD。",
   "scripts": {
-    "test": "node tests/protocol.test.mjs && node tests/model.test.mjs && node tests/adapter.test.mjs && node tests/store.test.mjs",
-    "check": "node --check index.js && node --check src/keys.js && node --check src/protocol.js && node --check src/model.js && node --check src/adapter.js && node --check src/store.js && node --check src/hud.js && node --check src/settings.js",
+    "test": "node tests/protocol.test.mjs && node tests/model.test.mjs && node tests/adapter.test.mjs && node tests/store.test.mjs && node tests/character-model.test.mjs",
+    "check": "node --check index.js && node --check src/keys.js && node --check src/protocol.js && node --check src/model.js && node --check src/adapter.js && node --check src/store.js && node --check src/hud.js && node --check src/settings.js && node --check src/character-model.js && node --check src/inline.js",
     "preview": "node tools/serve.mjs"
   },
   "engines": {
