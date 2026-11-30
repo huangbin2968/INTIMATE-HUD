@@ -100,7 +100,7 @@ test('一个状态块支持多个角色独立分段', () => {
     '|想法：必须尽快完成委托',
     '|当前形象：旅行装束，略显疲惫',
     '</status>',
-  ].join('\\n');
+  ].join('\n');
 
   const sections = parseStatusCharacters(text);
   assert.equal(sections.length, 2);
