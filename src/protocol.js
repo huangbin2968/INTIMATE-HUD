@@ -181,12 +181,78 @@ export function parseKeyValueTail(text, options = {}) {
 }
 
 /**
- * 统一入口。
- * @returns {{kind:'json', data:object, source:string, repaired:boolean, raw:string|null}
- *          |{kind:'lines', title:string, entries:Array, source:string, raw:string|null}
- *          |null}
+ * 解析一个状态块中的多个角色分段。
+ * 每个「姓名：」开启一份独立档案；子条目仍使用 | / || 层级。
+ */
+function parseCharacterSections(rawBlock) {
+  const sections = [];
+  let current = null;
+
+  for (const raw of String(rawBlock ?? '').split(/\\r?\\n/)) {
+    const line = raw.trim().replace(/^[-*•]\\s+/, '');
+    if (!line) continue;
+    const parsed = readEntry(line);
+    if (!parsed) continue;
+
+    if (parsed.titleKey) {
+      if (current && current.entries.length) sections.push(current);
+      current = { title: parsed.title, entries: [] };
+      continue;
+    }
+    if (!current) current = { title: '', entries: [] };
+    current.entries.push({ key: parsed.key, value: parsed.value, depth: parsed.depth });
+  }
+
+  if (current && current.entries.length) sections.push(current);
+  return sections;
+}
+
+/**
+ * 从回复中提取所有角色状态段。既支持一个 <status> 中多个姓名段，
+ * 也支持同一回复中重复出现多个 <status> 块。
+ */
+export function parseStatusCharacters(text) {
+  const sections = [];
+  for (const block of extractStatusBlocks(text)) {
+    const json = parseStatusBlock(block);
+    if (json && Array.isArray(json.data.characters)) {
+      for (const character of json.data.characters) {
+        if (!character || typeof character !== 'object') continue;
+        const title = String(character.name ?? character.姓名 ?? '').trim();
+        const entries = Object.entries(character)
+          .filter(([key]) => !['name', '姓名'].includes(key))
+          .map(([key, value]) => ({
+            key,
+            value: value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''),
+            depth: 0,
+          }));
+        if (title || entries.length) sections.push({ title, entries });
+      }
+      continue;
+    }
+    sections.push(...parseCharacterSections(block));
+  }
+  return sections.length ? sections : null;
+}
+
+/**
+ * 统一入口。单角色保持旧协议，多角色返回 kind='characters'。
  */
 export function parseStatus(text) {
+  const multi = parseStatusCharacters(text);
+  if (multi?.length > 1) {
+    return { kind: 'characters', characters: multi, source: 'block', raw: null };
+  }
+  if (multi?.length === 1) {
+    return {
+      kind: 'lines',
+      title: multi[0].title,
+      entries: multi[0].entries,
+      source: 'block',
+      raw: null,
+    };
+  }
+
   const blocks = extractStatusBlocks(text);
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
     const json = parseStatusBlock(blocks[i]);
