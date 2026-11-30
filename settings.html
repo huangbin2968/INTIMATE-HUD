@@ -7,31 +7,17 @@
     <div class="inline-drawer-content">
       <label class="checkbox_label">
         <input type="checkbox" id="dsb_enabled" />
-        <span>启用悬浮状态栏</span>
-      </label>
-      <label class="checkbox_label">
-        <input type="checkbox" id="dsb_animation" />
-        <span>数值变化动画</span>
+        <span>启用聊天内动态状态卡</span>
       </label>
       <label class="checkbox_label">
         <input type="checkbox" id="dsb_show_tip" />
-        <span>显示短评</span>
-      </label>
-      <label class="dsb-settings__row">
-        <span>主题</span>
-        <select id="dsb_theme">
-          <option value="auto">跟随酒馆</option>
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
-        </select>
+        <span>显示上帝视角短评</span>
       </label>
       <div class="dsb-settings__actions">
-        <button type="button" id="dsb_refresh" class="menu_button">立即刷新</button>
-        <button type="button" id="dsb_clear" class="menu_button">清空本聊天状态</button>
-        <button type="button" id="dsb_reset" class="menu_button">重置位置</button>
+        <button type="button" id="dsb_refresh" class="menu_button">重新解析当前聊天</button>
       </div>
       <small class="dsb-settings__hint">
-        在 AI 回复末尾放一个 <code>&lt;status&gt;</code> 条目块即可；写法见 <code>prompts/status-bar.md</code>。
+        状态卡会直接显示在 AI 对应回复末尾。多角色以多个「姓名：」分段表示；提示词见 <code>prompts/status-bar.md</code>。
       </small>
     </div>
   </div>
