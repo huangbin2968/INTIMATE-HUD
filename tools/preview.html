@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>动态状态栏 · 方案预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0c10;
+    --wall: radial-gradient(1200px 700px at 20% -10%, #1d1a24 0%, #0b0c10 55%);
+    --dsb-bg: rgba(24, 22, 28, 0.86);
+    --dsb-bg-2: rgba(38, 34, 44, 0.9);
+    --dsb-line: rgba(255, 220, 170, 0.14);
+    --dsb-text: #f2e9dd;
+    --dsb-muted: #a7998c;
+    --dsb-accent: #e0a85c;
+    --dsb-accent-soft: rgba(224, 168, 92, 0.16);
+    --dsb-good: #7fc8a9;
+    --dsb-warn: #e0b35c;
+    --dsb-bad: #de7b6e;
+    --dsb-radius: 14px;
+    --dsb-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+  }
+  html[data-dsb-theme="light"] {
+    color-scheme: light;
+    --bg: #ece6dc;
+    --wall: radial-gradient(1100px 700px at 10% -10%, #fbf7ef 0%, #e6ded2 60%);
+    --dsb-bg: rgba(252, 249, 243, 0.92);
+    --dsb-bg-2: rgba(240, 234, 223, 0.95);
+    --dsb-line: rgba(90, 66, 40, 0.14);
+    --dsb-text: #3b3128;
+    --dsb-muted: #8a7a68;
+    --dsb-accent: #a9742f;
+    --dsb-accent-soft: rgba(169, 116, 47, 0.14);
+    --dsb-good: #3f8f6d;
+    --dsb-warn: #a2741f;
+    --dsb-bad: #b5503f;
+    --dsb-shadow: 0 16px 40px rgba(80, 60, 30, 0.18), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--wall), var(--bg);
+    color: var(--dsb-text);
+    font: 14px/1.55 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  .stage { position: fixed; inset: 0; }
+  .ghost-chat {
+    position: absolute; inset: 48px 40px 40px 40px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    opacity: 0.42; filter: blur(0.4px); pointer-events: none;
+    overflow: hidden;
+  }
+  .bubble {
+    border: 1px solid var(--dsb-line); border-radius: 12px; padding: 14px 16px;
+    background: rgba(255, 255, 255, 0.02); font-size: 13px; color: var(--dsb-muted);
+  }
+  .bubble.me { justify-self: end; background: var(--dsb-accent-soft); }
+
+  /* ---------- HUD ---------- */
+  .dsb-root {
+    position: fixed; top: 24px; right: 24px; width: 340px; max-height: 78vh;
+    display: flex; flex-direction: column;
+    background: linear-gradient(180deg, var(--dsb-bg) 0%, var(--dsb-bg-2) 100%);
+    border: 1px solid var(--dsb-line); border-radius: var(--dsb-radius);
+    box-shadow: var(--dsb-shadow);
+    backdrop-filter: blur(14px) saturate(1.1);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    overflow: hidden; z-index: 50;
+    transition: width .18s ease, box-shadow .18s ease;
+    touch-action: none;
+  }
+  .dsb-root.dragging { box-shadow: 0 26px 70px rgba(0,0,0,.6); transition: none; }
+  .dsb-root.collapsed { width: 268px; }
+  .dsb-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 12px; cursor: grab; user-select: none;
+    border-bottom: 1px solid var(--dsb-line);
+    background: linear-gradient(180deg, rgba(255,255,255,.045), transparent);
+  }
+  .dsb-head:active { cursor: grabbing; }
+  .dsb-avatar {
+    width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 15px; font-weight: 700;
+    color: #201a12; background: linear-gradient(145deg, #f0c986, #cb8f45);
+  }
+  .dsb-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .dsb-name { font-weight: 650; letter-spacing: .02em; font-size: 14px; }
+  .dsb-sub { font-size: 11px; color: var(--dsb-muted); }
+  .dsb-dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--dsb-good);
+    box-shadow: 0 0 0 3px rgba(127, 200, 169, .16); margin-left: 2px;
+  }
+  .dsb-actions { margin-left: auto; display: flex; gap: 4px; }
+  .dsb-btn {
+    width: 26px; height: 26px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--dsb-muted); cursor: pointer;
+    display: grid; place-items: center; font-size: 12px; line-height: 1;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .dsb-btn:hover { background: rgba(255,255,255,.06); color: var(--dsb-text); border-color: var(--dsb-line); }
+  .dsb-body { padding: 12px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  .dsb-root.collapsed .dsb-body { display: none; }
+  .dsb-root.collapsed .dsb-summary { display: flex; }
+  .dsb-summary { display: none; gap: 8px; padding: 8px 12px 12px; flex-wrap: wrap; }
+  .dsb-mini {
+    font-size: 11px; color: var(--dsb-muted); border: 1px solid var(--dsb-line);
+    padding: 2px 8px; border-radius: 999px;
+  }
+  .dsb-mini b { color: var(--dsb-text); font-weight: 600; }
+
+  .dsb-env { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dsb-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: var(--dsb-text);
+    background: rgba(255,255,255,.035); border: 1px solid var(--dsb-line);
+    padding: 4px 9px; border-radius: 8px; white-space: nowrap;
+  }
+  .dsb-chip i { font-style: normal; opacity: .7; font-size: 11px; }
+
+  .dsb-sec { display: flex; flex-direction: column; gap: 8px; }
+  .dsb-sec-title {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--dsb-muted);
+  }
+  .dsb-sec-title::after { content: ""; flex: 1; height: 1px; background: var(--dsb-line); }
+
+  .dsb-stat { position: relative; display: grid; grid-template-columns: 46px 1fr 62px; align-items: center; gap: 9px; }
+  .dsb-stat-label { font-size: 12px; color: var(--dsb-muted); }
+  .dsb-bar {
+    position: relative; height: 8px; border-radius: 99px; overflow: hidden;
+    background: rgba(255,255,255,.07); outline: 1px solid rgba(0,0,0,.15);
+  }
+  html[data-dsb-theme="light"] .dsb-bar { background: rgba(90,66,40,.1); }
+  .dsb-fill {
+    position: absolute; inset: 0 auto 0 0; width: 0%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tone, var(--dsb-accent)) 55%, #000 0%), var(--tone, var(--dsb-accent)));
+    transition: width .45s cubic-bezier(.22,.61,.36,1);
+  }
+  .dsb-fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.28), transparent 60%);
+    border-radius: inherit;
+  }
+  .dsb-num { font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; color: var(--dsb-text); }
+  .dsb-num small { color: var(--dsb-muted); font-size: 10.5px; }
+  .dsb-delta {
+    position: absolute; right: 58px; top: -2px; font-size: 11px; font-weight: 700;
+    pointer-events: none; animation: dsb-rise 1s ease-out forwards;
+  }
+  .dsb-delta.up { color: var(--dsb-good); }
+  .dsb-delta.down { color: var(--dsb-bad); }
+  @keyframes dsb-rise {
+    0% { opacity: 0; transform: translateY(4px) scale(.92); }
+    18% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-14px) scale(.98); }
+  }
+
+  .dsb-rel { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+  .dsb-rel-name { font-size: 12px; }
+  .dsb-rel-name span { color: var(--dsb-muted); font-size: 11px; margin-left: 4px; }
+  .dsb-rel-bar { grid-column: 1 / -1; height: 4px; border-radius: 99px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .dsb-rel-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--tone, var(--dsb-accent)); transition: width .45s ease; }
+
+  .dsb-rows { display: flex; flex-direction: column; gap: 6px; }
+  .dsb-row { display: grid; grid-template-columns: 58px 1fr; gap: 8px; align-items: baseline; }
+  .dsb-row .k { font-size: 11px; color: var(--dsb-muted); white-space: nowrap; }
+  .dsb-row .v { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+  .dsb-tip {
+    margin: 0; padding: 8px 10px; font-size: 11.5px; line-height: 1.6; font-style: italic;
+    color: var(--dsb-muted); border-left: 2px solid var(--dsb-accent);
+    background: var(--dsb-accent-soft); border-radius: 0 8px 8px 0;
+  }
+
+  .dsb-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dsb-tag {
+    font-size: 11.5px; padding: 3px 8px; border-radius: 7px;
+    border: 1px solid var(--dsb-line); color: var(--dsb-text);
+    background: rgba(255,255,255,.03);
+  }
+  .dsb-foot {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border-top: 1px solid var(--dsb-line); font-size: 10.5px; color: var(--dsb-muted);
+  }
+  .dsb-src {
+    border: 1px solid var(--dsb-line); border-radius: 999px; padding: 1px 7px;
+    color: var(--dsb-accent);
+  }
+
+  /* ---------- 页面控件 ---------- */
+  .toolbar {
+    position: fixed; left: 24px; top: 24px; display: flex; gap: 8px; z-index: 60;
+  }
+  .tool {
+    font: inherit; font-size: 12px; color: var(--dsb-text); cursor: pointer;
+    background: rgba(255,255,255,.05); border: 1px solid var(--dsb-line);
+    padding: 7px 12px; border-radius: 9px; backdrop-filter: blur(8px);
+  }
+  .tool:hover { background: rgba(255,255,255,.1); }
+  .tool.primary { background: var(--dsb-accent); border-color: transparent; color: #21180d; font-weight: 650; }
+  .hint {
+    position: fixed; left: 24px; bottom: 18px; font-size: 11.5px; color: var(--dsb-muted);
+    max-width: 460px; line-height: 1.7;
+  }
+  .hint b { color: var(--dsb-text); font-weight: 600; }
+  @media (max-width: 720px) {
+    .dsb-root {
+      left: 12px !important; right: 12px !important; top: auto !important; bottom: 12px !important;
+      width: auto; max-height: 62vh;
+    }
+    .ghost-chat { display: none; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="ghost-chat" aria-hidden="true">
+    <div class="bubble">钟楼的铜钟在雨里闷响了一声，你把湿透的斗篷拢紧，抬头看那扇半掩的木门。</div>
+    <div class="bubble me">我没有敲门，只是把手按在门把上，等了两秒。</div>
+    <div class="bubble">门从里面被拉开一条缝。莉莉丝的眼睛在昏黄的灯下亮了一下，她没说话，侧身让开。</div>
+    <div class="bubble me">“抱歉，来晚了。”</div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button class="tool primary" id="simulate">模拟一轮更新</button>
+  <button class="tool" id="theme">切换明暗</button>
+  <button class="tool" id="collapse">折叠 / 展开</button>
+</div>
+<div class="hint">方案预览 · 假数据。可以<b>拖动标题栏</b>、<b>折叠</b>、<b>切换主题</b>；点“模拟一轮更新”看数值变化动画。位置会记在浏览器里。</div>
+
+<section class="dsb-root" id="hud" aria-label="动态状态栏">
+  <header class="dsb-head" id="drag">
+    <div class="dsb-avatar">莉</div>
+    <div class="dsb-title">
+      <div class="dsb-name">莉丝婕<span class="dsb-dot" style="display:inline-block;margin-left:6px;vertical-align:middle"></span></div>
+      <div class="dsb-sub" id="sub">平静 · 旧城区</div>
+    </div>
+    <div class="dsb-actions">
+      <button class="dsb-btn" id="collapseBtn" title="折叠">▾</button>
+      <button class="dsb-btn" title="设置">⚙</button>
+    </div>
+  </header>
+
+  <div class="dsb-summary" id="summary">
+    <span class="dsb-mini">HP <b id="miniHp">78</b></span>
+    <span class="dsb-mini">好感 <b id="miniAff">62</b></span>
+    <span class="dsb-mini">金币 <b id="miniMoney">320</b></span>
+  </div>
+
+  <div class="dsb-body">
+    <div class="dsb-env" id="env">
+      <span class="dsb-chip"><i>🗓</i><span data-k="date">第 3 天</span></span>
+      <span class="dsb-chip"><i>🕖</i><span data-k="time">19:20</span></span>
+      <span class="dsb-chip"><i>📍</i><span data-k="location">旧城区 · 钟楼</span></span>
+      <span class="dsb-chip"><i>🌧</i><span data-k="weather">小雨</span></span>
+    </div>
+
+    <section class="dsb-sec">
+      <div class="dsb-sec-title">核心属性</div>
+      <div class="dsb-stat" data-stat="hp" data-max="100">
+        <span class="dsb-stat-label">生命</span>
+        <div class="dsb-bar"><div class="dsb-fill" style="--tone: var(--dsb-good)"></div></div>
+        <span class="dsb-num"><b>78</b><small>/100</small></span>
+      </div>
+      <div class="dsb-stat" data-stat="mp" data-max="60">
+        <span class="dsb-stat-label">魔力</span>
+        <div class="dsb-bar"><div class="dsb-fill" style="--tone: #7aa7d6"></div></div>
+        <span class="dsb-num"><b>30</b><small>/60</small></span>
+      </div>
+      <div class="dsb-stat" data-stat="stamina" data-max="100">
+        <span class="dsb-stat-label">体力</span>
+        <div class="dsb-bar"><div class="dsb-fill" style="--tone: var(--dsb-warn)"></div></div>
+        <span class="dsb-num"><b>64</b><small>/100</small></span>
+      </div>
+      <div class="dsb-stat" data-stat="sanity" data-max="100">
+        <span class="dsb-stat-label">精神</span>
+        <div class="dsb-bar"><div class="dsb-fill" style="--tone: #b48bd0"></div></div>
+        <span class="dsb-num"><b>42</b><small>/100</small></span>
+      </div>
+    </section>
+
+    <section class="dsb-sec">
+      <div class="dsb-sec-title">此刻</div>
+      <div class="dsb-rows">
+        <div class="dsb-row"><span class="k">想法</span><p class="v">他应该没看出我藏了什么。</p></div>
+        <div class="dsb-row"><span class="k">当前形象</span><p class="v">围裙还没解，袖口沾着面粉，耳尖有点热。</p></div>
+        <div class="dsb-row"><span class="k">身体状态</span><p class="v">呼吸比平时快半拍，指尖凉。</p></div>
+        <div class="dsb-row"><span class="k">情绪</span><p class="v">强撑的镇定</p></div>
+      </div>
+    </section>
+
+    <section class="dsb-sec">
+      <div class="dsb-sec-title">关系</div>
+      <div class="dsb-rel" data-rel="莉莉丝">
+        <span class="dsb-rel-name">莉莉丝 <span>店主的女儿</span></span>
+        <span class="dsb-num"><b>62</b></span>
+        <div class="dsb-rel-bar"><i style="--tone: #e08a9b"></i></div>
+      </div>
+      <div class="dsb-rel" data-rel="守夜人">
+        <span class="dsb-rel-name">守夜人 <span>北门</span></span>
+        <span class="dsb-num"><b>41</b></span>
+        <div class="dsb-rel-bar"><i style="--tone: #8fb4c9"></i></div>
+      </div>
+    </section>
+
+    <section class="dsb-sec">
+      <div class="dsb-sec-title">资源</div>
+      <div class="dsb-stat" data-stat="money" data-max="1000">
+        <span class="dsb-stat-label">金币</span>
+        <div class="dsb-bar"><div class="dsb-fill" style="--tone: var(--dsb-accent)"></div></div>
+        <span class="dsb-num"><b>320</b><small>/1000</small></span>
+      </div>
+      <div class="dsb-tags" id="items">
+        <span class="dsb-tag">绷带 ×2</span>
+        <span class="dsb-tag">铜钥匙</span>
+        <span class="dsb-tag">半块黑面包</span>
+      </div>
+    </section>
+  </div>
+
+  <blockquote class="dsb-tip">短评 · 嘴上赶人，手上却把门留了一条缝。</blockquote>
+
+  <footer class="dsb-foot">
+    <span class="dsb-src" id="src">来源：消息块</span>
+    <span id="updated">刚刚更新</span>
+  </footer>
+</section>
+
+<script>
+(() => {
+  const hud = document.getElementById('hud');
+  const head = document.getElementById('drag');
+  const body = document.querySelector('.dsb-body');
+  const store = {
+    pos: JSON.parse(localStorage.getItem('dsb-preview-pos') || 'null'),
+    collapsed: localStorage.getItem('dsb-preview-collapsed') === '1',
+    theme: localStorage.getItem('dsb-preview-theme') || 'dark',
+  };
+
+  const state = {
+    date: '第 3 天', time: '19:20', location: '旧城区 · 钟楼', weather: '小雨',
+    hp: 78, mp: 30, stamina: 64, sanity: 42, money: 320,
+    affection: { 莉莉丝: 62, 守夜人: 41 },
+  };
+  const max = { hp: 100, mp: 60, stamina: 100, sanity: 100, money: 1000 };
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+
+  function toneFor(key, ratio) {
+    if (ratio < 0.25) return 'var(--dsb-bad)';
+    if (ratio < 0.5) return 'var(--dsb-warn)';
+    return null;
+  }
+
+  function setStat(key, animate) {
+    const row = document.querySelector(`.dsb-stat[data-stat="${key}"]`);
+    if (!row) return;
+    const fill = $('.dsb-fill', row);
+    const num = $('.dsb-num b', row);
+    const value = state[key];
+    const m = max[key] ?? 100;
+    const ratio = Math.max(0, Math.min(1, value / m));
+    fill.style.width = (ratio * 100).toFixed(1) + '%';
+    const tone = toneFor(key, ratio);
+    if (tone) fill.style.setProperty('--tone', tone);
+    tween(num, value);
+  }
+
+  function tween(el, to) {
+    const from = Number(el.textContent) || 0;
+    if (from === to) { el.textContent = String(to); return; }
+    const t0 = performance.now(), dur = 320;
+    const step = now => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(from + (to - from) * eased));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function delta(row, diff) {
+    if (!diff) return;
+    const el = document.createElement('span');
+    el.className = 'dsb-delta ' + (diff > 0 ? 'up' : 'down');
+    el.textContent = (diff > 0 ? '+' : '') + diff;
+    row.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+
+  function renderEnv() {
+    $$('[data-k]').forEach(el => { el.textContent = state[el.dataset.k] ?? '—'; });
+    $('#sub').textContent = `平静 · ${String(state.location).split(' · ')[0]}`;
+  }
+
+  function renderRelations() {
+    $$('.dsb-rel').forEach(row => {
+      const key = row.dataset.rel;
+      const v = state.affection[key] ?? 0;
+      $('.dsb-num b', row).textContent = String(v);
+      $('.dsb-rel-bar > i', row).style.width = Math.max(0, Math.min(100, v)) + '%';
+    });
+  }
+
+  function renderAll() {
+    renderEnv();
+    ['hp', 'mp', 'stamina', 'sanity', 'money'].forEach(k => setStat(k));
+    renderRelations();
+    $('#miniHp').textContent = String(state.hp);
+    $('#miniAff').textContent = String(state.affection['莉莉丝'] ?? 0);
+    $('#miniMoney').textContent = String(state.money);
+  }
+
+  function applyDelta(key, diff) {
+    const row = document.querySelector(`.dsb-stat[data-stat="${key}"]`);
+    state[key] = Math.max(0, Math.min(max[key] ?? 100, state[key] + diff));
+    setStat(key);
+    if (row) delta(row, diff);
+    if (key === 'hp') $('#miniHp').textContent = String(state.hp);
+    if (key === 'money') $('#miniMoney').textContent = String(state.money);
+  }
+
+  // 拖动
+  let drag = null;
+  head.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    const r = hud.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width };
+    hud.classList.add('dragging');
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const x = Math.min(Math.max(8, e.clientX - drag.dx), innerWidth - drag.w - 8);
+    const y = Math.min(Math.max(8, e.clientY - drag.dy), innerHeight - 72);
+    hud.style.left = x + 'px';
+    hud.style.top = y + 'px';
+    hud.style.right = 'auto';
+    hud.style.bottom = 'auto';
+  });
+  head.addEventListener('pointerup', () => {
+    if (!drag) return;
+    drag = null;
+    hud.classList.remove('dragging');
+    const r = hud.getBoundingClientRect();
+    localStorage.setItem('dsb-preview-pos', JSON.stringify({ x: r.left, y: r.top }));
+  });
+
+  // 折叠
+  function setCollapsed(v) {
+    hud.classList.toggle('collapsed', v);
+    document.getElementById('collapseBtn').textContent = v ? '▸' : '▾';
+    localStorage.setItem('dsb-preview-collapsed', v ? '1' : '0');
+  }
+  document.getElementById('collapse').onclick = () => setCollapsed(!hud.classList.contains('collapsed'));
+  document.getElementById('collapseBtn').onclick = e => { e.stopPropagation(); setCollapsed(!hud.classList.contains('collapsed')); };
+
+  // 主题
+  function setTheme(t) {
+    document.documentElement.dataset.dsbTheme = t;
+    localStorage.setItem('dsb-preview-theme', t);
+  }
+  document.getElementById('theme').onclick = () => setTheme(document.documentElement.dataset.dsbTheme === 'dark' ? 'light' : 'dark');
+
+  // 模拟一轮
+  const envPool = ['雨停了，风里有铁锈味', '钟楼 · 二层回廊', '第 3 天', '21:05', '旧城区 · 面包房后巷'];
+  document.getElementById('simulate').onclick = () => {
+    const pick = (a, b) => Math.round(a + Math.random() * (b - a));
+    applyDelta('hp', pick(-9, 4));
+    applyDelta('mp', pick(-8, 6));
+    applyDelta('stamina', pick(-6, 3));
+    applyDelta('sanity', pick(-5, 2));
+    applyDelta('money', pick(-30, 40));
+    state.time = String(pick(20, 23)).padStart(2, '0') + ':' + String(pick(0, 59)).padStart(2, '0');
+    state.weather = ['小雨', '阴', '夜雾'][pick(0, 2)];
+    renderEnv();
+
+    const aff = '莉莉丝';
+    const before = state.affection[aff];
+    const diff = pick(-3, 5);
+    state.affection[aff] = Math.max(0, Math.min(100, before + diff));
+    renderRelations();
+    const row = document.querySelector(`.dsb-rel[data-rel="${aff}"]`);
+    if (diff) delta(row, diff);
+    $('#miniAff').textContent = String(state.affection[aff]);
+
+    $('#src').textContent = '来源：图' + ['变量', '消息块'][pick(0, 1)];
+    $('#updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  // 初始化
+  setTheme(store.theme === 'light' ? 'light' : 'dark');
+  if (store.pos) {
+    hud.style.left = store.pos.x + 'px';
+    hud.style.top = store.pos.y + 'px';
+    hud.style.right = 'auto';
+  }
+  setCollapsed(store.collapsed);
+  renderAll();
+  setStat('hp'); setStat('mp'); setStat('stamina'); setStat('sanity'); setStat('money');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $$('.dsb-stat').forEach(r => setStat(r.dataset.stat));
+    renderRelations();
+  }));
+
+  addEventListener('resize', () => {
+    const r = hud.getBoundingClientRect();
+    if (r.right > innerWidth || r.bottom > innerHeight) {
+      hud.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, r.left)) + 'px';
+      hud.style.top = Math.max(8, Math.min(innerHeight - 72, r.top)) + 'px';
+      hud.style.right = 'auto';
+    }
+  });
+})();
+</script>
+</body>
+</html>
